@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HueHop · Automatic monitor picture modes per game</title>
+<meta name="description" content="HueHop switches your monitor's real picture mode (sRGB, FPS, Gamer...) automatically for each game or program, over DDC/CI. Free, open source, no manufacturer software needed.">
+<link rel="icon" href="favicon.ico">
+<style>
+:root{--bg:#18191c;--panel:#222428;--panel2:#2a2c31;--line:#3a3d43;--fg:#ecedef;--muted:#a0a5ad;--accent:#ff8a4c;--accent-hot:#ff9e68;--on-accent:#1e120a;--ok:#6fd39b;--radius:14px}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+a{color:var(--accent)}
+a:hover{color:var(--accent-hot)}
+.wrap{max-width:1040px;margin:0 auto;padding:0 24px}
+nav{display:flex;align-items:center;gap:20px;padding:18px 0}
+nav .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;color:var(--fg);text-decoration:none}
+nav .brand img{width:28px;height:28px}
+nav .links{margin-left:auto;display:flex;gap:20px;flex-wrap:wrap}
+nav .links a{color:var(--muted);text-decoration:none;font-size:15px}
+nav .links a:hover{color:var(--fg)}
+.hero{display:grid;grid-template-columns:1.1fr 1fr;gap:48px;align-items:center;padding:56px 0 72px}
+h1{font-size:46px;line-height:1.1;margin:0 0 18px;letter-spacing:-.02em}
+h1 em{font-style:normal;color:var(--accent)}
+.lead{font-size:19px;color:var(--muted);margin:0 0 28px;max-width:34em}
+.btns{display:flex;gap:12px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 22px;border-radius:10px;font-weight:600;text-decoration:none;border:1px solid var(--line);color:var(--fg);background:var(--panel)}
+.btn:hover{background:var(--panel2);color:var(--fg)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+.btn.primary:hover{background:var(--accent-hot);color:var(--on-accent)}
+.small{font-size:14px;color:var(--muted);margin-top:14px}
+section{padding:64px 0;border-top:1px solid #26282c}
+h2{font-size:32px;margin:0 0 12px;letter-spacing:-.01em}
+h3{font-size:20px;margin:0 0 8px}
+.sub{color:var(--muted);max-width:44em;margin:0 0 36px;font-size:17px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px}
+.card p{margin:0;color:var(--muted)}
+.pain li{margin:6px 0;color:var(--muted)}
+.pain li strong{color:var(--fg)}
+/* monitor mock */
+.demo{position:relative}
+.monitor{background:#0d0e10;border:10px solid #2b2d32;border-radius:12px;aspect-ratio:16/9.4;position:relative;overflow:hidden;box-shadow:0 30px 60px -20px #000}
+.screen{position:absolute;inset:0;transition:background .6s,filter .6s;display:flex;align-items:center;justify-content:center}
+.screen.desk{background:linear-gradient(135deg,#3b5a7a,#6b8fae 55%,#c7d6e4)}
+.screen.game{background:linear-gradient(160deg,#2a0f3d,#8b1e3f 50%,#ff8a4c);filter:saturate(1.4) contrast(1.15)}
+.osd{position:absolute;top:12px;left:12px;background:#000a;border:1px solid #fff3;border-radius:6px;padding:4px 10px;font-size:13px;font-weight:600;letter-spacing:.03em}
+.win{position:absolute;bottom:12px;right:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:12.5px;color:var(--muted)}
+.stand{width:22%;height:22px;margin:0 auto;background:#2b2d32;border-radius:0 0 8px 8px}
+.toast{position:absolute;bottom:56px;right:12px;background:#2a2c31;border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:6px;padding:6px 10px;font-size:12.5px;opacity:0;transform:translateY(6px);transition:.4s}
+.toast.show{opacity:1;transform:none}
+/* steps */
+.steps{counter-reset:s;display:flex;flex-direction:column;gap:22px}
+.step>*{min-width:0}
+.step{display:grid;grid-template-columns:56px 1fr 340px;gap:24px;align-items:start;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:24px}
+.step .num{width:44px;height:44px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:20px}
+.step p{margin:0 0 10px;color:var(--muted)}
+.step p strong,.step li strong{color:var(--fg)}
+.step ul{margin:0;padding-left:20px;color:var(--muted)}
+.key{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:0 7px;font-size:14px;color:var(--fg);white-space:nowrap}
+.ui{display:inline-block;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:0 8px;font-size:14px;color:var(--fg);white-space:nowrap}
+.ui.acc{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:600}
+.callout{border:1px solid #ff8a4c66;background:#ff8a4c14;border-radius:10px;padding:14px 16px;margin:12px 0 0;color:var(--fg)}
+.callout b{color:var(--accent)}
+/* app mock */
+.app{background:#18191c;border:1px solid var(--line);border-radius:10px;font-size:13px;overflow:hidden}
+.app .bar{background:#202125;padding:6px 10px;color:var(--muted);font-size:12px;display:flex;gap:6px;align-items:center}
+.app .bar i{width:9px;height:9px;border-radius:50%;background:#3a3d43;display:inline-block}
+.app .body{padding:12px}
+.app .t{font-weight:700;margin-bottom:6px}
+.app table{width:100%;border-collapse:collapse;margin:6px 0 8px}
+.app td{border-top:1px solid #2e3035;padding:5px 4px;color:var(--fg)}
+.app td.v{color:var(--muted);text-align:right}
+.app tr.new td{background:#48383033}
+.app .row{display:flex;gap:6px;flex-wrap:wrap}
+.app .row .b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app .b{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:3px 9px;font-size:12px}
+.app .b.acc{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-weight:600}
+.app .hint{color:var(--muted);font-size:12px;margin-bottom:6px}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;background:#ff8a4c33;color:var(--accent-hot);font-size:11.5px}
+.joy{display:flex;align-items:center;gap:14px;background:#0d0e10;border:1px solid var(--line);border-radius:10px;padding:14px}
+.joy .menu{flex:1;font-size:13px}
+.joy .menu div{padding:3px 8px;border-radius:4px;color:var(--muted)}
+.joy .menu div.on{background:#ffffff1a;color:var(--fg);font-weight:600}
+.joy .stick{width:38px;height:38px;border-radius:50%;background:radial-gradient(circle at 40% 35%,#555,#222);border:2px solid #444;flex:none}
+/* faq */
+details{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 18px;margin-bottom:10px}
+summary{cursor:pointer;font-weight:600}
+details p,details ul{color:var(--muted);margin:10px 0 0}
+code{overflow-wrap:anywhere;background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:0 5px;font-size:.9em}
+table.codes{border-collapse:collapse;margin-top:10px}
+table.codes td,table.codes th{border:1px solid var(--line);padding:6px 12px;text-align:left;color:var(--muted)}
+table.codes th{color:var(--fg)}
+footer{border-top:1px solid #26282c;padding:32px 0 48px;color:var(--muted);font-size:14px}
+@media (max-width:880px){
+ .hero{grid-template-columns:1fr;padding-top:24px}
+ h1{font-size:36px}
+ .grid3{grid-template-columns:1fr}
+ .step{grid-template-columns:1fr}
+ .step .num{margin-bottom:-6px}
+ nav .links{display:none}
+}
+@media (prefers-reduced-motion:reduce){.screen,.toast{transition:none}}
+</style>
+</head>
+<body>
+
+<div class="wrap">
+<nav>
+  <a class="brand" href="#"><img src="icon.png" alt="">HueHop</a>
+  <div class="links">
+    <a href="#why">Why</a>
+    <a href="#setup">Setup guide</a>
+    <a href="#faq">FAQ</a>
+    <a href="https://github.com/PlunderStorm/HueHop">GitHub</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div>
+    <h1>The right <em>picture mode</em> for every game. Automatically.</h1>
+    <p class="lead">HueHop switches your monitor's real picture mode (sRGB, FPS, Gamer 1...) when a game comes to the foreground, and puts your desktop mode back when you alt-tab out. No manufacturer software, no account, no overlay.</p>
+    <div class="btns">
+      <a class="btn primary" href="https://github.com/PlunderStorm/HueHop/releases/latest">⬇ Download for Windows</a>
+      <a class="btn" href="#setup">How to set it up</a>
+    </div>
+    <p class="small">Free and open source (GPL-3.0) · Windows 10/11 · ~150 KB, nothing to install</p>
+  </div>
+  <div class="demo" aria-hidden="true">
+    <div class="monitor">
+      <div class="screen desk" id="scr"></div>
+      <div class="osd" id="osd">sRGB</div>
+      <div class="toast" id="toast">HueHop · FPS</div>
+      <div class="win" id="win">Desktop</div>
+    </div>
+    <div class="stand"></div>
+  </div>
+</header>
+</div>
+
+<section id="why">
+<div class="wrap">
+  <h2>Made for people the monitor's own software let down</h2>
+  <p class="sub">Most gaming monitors ship great picture modes, and a companion app that is supposed to switch them per game. In practice a lot of people end up fighting that app instead of playing.</p>
+  <div class="grid3">
+    <div class="card"><h3>It's heavy or flaky</h3><p>The official app is big, slow to start, wants an account or an update, and its per-app profiles quietly stop working after a reboot or a driver update.</p></div>
+    <div class="card"><h3>It's missing</h3><p>Your model has no app at all, or the "game mode per program" feature only works with a short list of titles. So you reach for the joystick under the screen every single time.</p></div>
+    <div class="card"><h3>HueHop just switches</h3><p>One small tray app. A listed program comes to the front, the monitor gets its mode. You leave, the desktop mode comes back. That's the whole job.</p></div>
+  </div>
+  <div class="grid3" style="margin-top:18px">
+    <div class="card"><h3>The real mode, not a filter</h3><p>It talks to the monitor over DDC/CI, the same channel the on-screen menu uses. Colors come from the monitor's own calibrated modes, not a GPU color filter.</p></div>
+    <div class="card"><h3>No codes to learn</h3><p>You pick a mode with the monitor's buttons and HueHop <strong>captures</strong> it. It works with whatever modes your monitor has, named however you like.</p></div>
+    <div class="card"><h3>Safe and quiet</h3><p>It only reads the name of the foreground program. No injection, no game memory, no network, nothing hooked into games.</p></div>
+  </div>
+</div>
+</section>
+
+<section id="setup">
+<div class="wrap">
+  <h2>Setup guide</h2>
+  <p class="sub">It takes about two minutes. The one idea to get: <strong style="color:var(--fg)">Capture saves the mode the monitor is using right now.</strong> So you switch the mode on the monitor first, then capture, once for each mode you want.</p>
+
+  <div class="steps">
+
+    <div class="step">
+      <div class="num">1</div>
+      <div>
+        <h3>Download and start HueHop</h3>
+        <p>Get <code>HueHop.exe</code> from the <a href="https://github.com/PlunderStorm/HueHop/releases/latest">latest release</a> and run it. There is no installer; put it in a folder you like (for example <code>Documents\HueHop</code>) and start it from there.</p>
+        <p>Pick your monitor from the list at the top. If you have more than one screen, choose the one whose mode you want to switch.</p>
+        <ul>
+          <li>Windows may show a blue <strong>"Windows protected your PC"</strong> box the first time. Click <strong>More info → Run anyway</strong>. See <a href="#smartscreen">how to stop that warning</a>.</li>
+          <li>If HueHop says the monitor didn't answer, turn on <strong>DDC/CI</strong> in the monitor's own menu and close the manufacturer's app if it's running.</li>
+        </ul>
+      </div>
+      <div class="app">
+        <div class="bar"><i></i><i></i><i></i>&nbsp;HueHop</div>
+        <div class="body">
+          <div class="row" style="margin-bottom:8px"><span class="b" style="flex:1">LG ULTRAGEAR+ ▾</span><span class="b">Refresh</span></div>
+          <div class="t">Profiles</div>
+          <div class="hint">Capture your profiles to get started</div>
+          <div class="row"><span class="b acc">Capture</span><span class="b">Test</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">2</div>
+      <div>
+        <h3>Capture your desktop mode</h3>
+        <p>Using the <strong>monitor's own buttons</strong> (the joystick on LG, the OSD keys on other brands), choose the mode you want on the desktop, for example <strong>sRGB</strong>.</p>
+        <p>Back in HueHop press <span class="ui acc">Capture</span> and give it a name, like <em>Desktop</em> or <em>sRGB</em>. The first profile becomes your desktop mode.</p>
+      </div>
+      <div>
+        <div class="joy"><div class="stick"></div><div class="menu"><div class="on">● sRGB</div><div>Gamer 1</div><div>FPS</div><div>Vivid</div></div></div>
+        <div class="app" style="margin-top:10px">
+          <div class="body">
+            <table><tr class="new"><td>sRGB</td><td class="v">15</td></tr></table>
+            <div class="row"><span class="b acc">Capture</span><span class="b">Test</span><span class="b">Rename</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">3</div>
+      <div>
+        <h3>Switch the mode on the monitor, then capture again</h3>
+        <p>Now go back to the monitor's buttons and <strong>change to the next mode</strong>, for example <strong>FPS</strong>. Then press <span class="ui acc">Capture</span> again and name it.</p>
+        <p>Repeat for every mode you want to use in games: switch on the monitor, capture in HueHop, switch, capture.</p>
+        <div class="callout"><b>Common mistake:</b> pressing Capture twice without changing the mode on the monitor saves the same mode twice. If two profiles show the same value, switch the monitor's mode and capture again.</div>
+      </div>
+      <div>
+        <div class="joy"><div class="stick"></div><div class="menu"><div>sRGB</div><div>Gamer 1</div><div class="on">● FPS</div><div>Vivid</div></div></div>
+        <div class="app" style="margin-top:10px">
+          <div class="body">
+            <table>
+              <tr><td>sRGB</td><td class="v">15</td></tr>
+              <tr class="new"><td>FPS</td><td class="v">30</td></tr>
+              <tr class="new"><td>Gamer 1</td><td class="v">45</td></tr>
+            </table>
+            <div class="row"><span class="b acc">Capture</span><span class="b">Test</span><span class="b">Rename</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">4</div>
+      <div>
+        <h3>Tell HueHop which mode each game uses</h3>
+        <p>Start a game, <span class="key">Alt</span>+<span class="key">Tab</span> back to HueHop, press <span class="ui">Add running...</span>, pick the game and choose its profile.</p>
+        <p>Don't want to launch the game? Use <span class="ui">Browse .exe...</span> and point at the game's executable instead.</p>
+        <p>Under <strong>On the desktop use</strong> pick the profile for everything else. Choose <strong>Don't change</strong> if you'd rather set the desktop mode by hand: HueHop then only acts in listed programs and gives back the mode it found.</p>
+      </div>
+      <div class="app">
+        <div class="body">
+          <div class="t">Games and programs</div>
+          <div class="hint">When one of these is in the foreground, the monitor switches to its profile.</div>
+          <table>
+            <tr><td>cs2.exe</td><td class="v"><span class="pill">FPS</span></td></tr>
+            <tr><td>eldenring.exe</td><td class="v"><span class="pill">Gamer 1</span></td></tr>
+          </table>
+          <div class="row"><span class="b">Add running...</span><span class="b">Browse .exe...</span></div>
+          <div class="hint" style="margin:10px 0 0">On the desktop use: <span class="pill">sRGB</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="step">
+      <div class="num">5</div>
+      <div>
+        <h3>Turn on "Start with Windows" and forget about it</h3>
+        <p>Tick <strong>Start with Windows</strong>. Closing the window keeps HueHop running next to the clock; right-click its icon to pause or exit (both restore your desktop mode).</p>
+        <ul>
+          <li><span class="ui">Test</span> shows a profile for a few seconds, to check it's the right one.</li>
+          <li><span class="key">Ctrl</span>+<span class="key">Alt</span>+<span class="key">H</span> pauses or resumes HueHop from any program.</li>
+          <li>A short notice next to the clock tells you when the mode changes. Turn it off per profile in the <strong>Notice</strong> column.</li>
+          <li><strong>More &gt; Quick guide</strong> shows these steps inside the app.</li>
+        </ul>
+      </div>
+      <div class="app">
+        <div class="body">
+          <div class="row" style="align-items:center"><span class="pill" style="background:#6fd39b33;color:var(--ok)">● On</span>&nbsp;Start with Windows</div>
+          <div class="hint" style="margin-top:10px">Still running here, next to the clock.</div>
+          <div class="row"><span class="b">Pause</span><span class="b">More...</span></div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+</section>
+
+<section id="faq">
+<div class="wrap">
+  <h2>Questions</h2>
+  <p class="sub">The things people usually ask.</p>
+
+  <details id="smartscreen" open>
+    <summary>Windows says "Windows protected your PC" or blocks the file</summary>
+    <p>That's Microsoft SmartScreen. It warns about any program downloaded from the internet that isn't signed with a paid certificate and hasn't been downloaded by many people yet. HueHop is open source, so you can read or build every line yourself. To get past it once and for all:</p>
+    <ul>
+      <li><strong>Unblock the file (recommended):</strong> right-click <code>HueHop.exe</code> (or the <code>.zip</code>, before extracting it) → <strong>Properties</strong> → at the bottom of the <strong>General</strong> tab tick <strong>Unblock</strong> → <strong>OK</strong>. Windows won't warn again for that file.</li>
+      <li><strong>Or, on the blue box:</strong> click <strong>More info</strong>, then <strong>Run anyway</strong>. You only need to do it the first time.</li>
+      <li><strong>Or with PowerShell:</strong> <code>Unblock-File "$env:USERPROFILE\Documents\HueHop\HueHop.exe"</code> (change the path to where you put it).</li>
+    </ul>
+    <p>If your browser or antivirus flags the download as "uncommon", choose <strong>Keep</strong>. Prefer to be sure? Build it yourself: <code>build.bat</code> in the source uses the compiler that already ships with Windows.</p>
+  </details>
+
+  <details>
+    <summary>Will it work with my monitor?</summary>
+    <p>If the monitor supports DDC/CI and exposes its picture mode, yes. It was built on an LG UltraGear OLED 27" (code <code>15</code>: sRGB = 15, FPS = 30, Gamer 1 = 45). If capturing two different modes gives the same value, try another code in HueHop's settings:</p>
+    <table class="codes">
+      <tr><th>Code</th><th>Meaning</th></tr>
+      <tr><td><code>15</code></td><td>Picture mode on LG monitors (default)</td></tr>
+      <tr><td><code>DC</code></td><td>Standard "display application" mode</td></tr>
+      <tr><td><code>14</code></td><td>Color preset</td></tr>
+    </table>
+    <p>Got it working on another model? <a href="https://github.com/PlunderStorm/HueHop/issues">Open an issue</a> with the model, code and values so others can benefit.</p>
+  </details>
+
+  <details>
+    <summary>The monitor doesn't respond</summary>
+    <ul>
+      <li>Turn on <strong>DDC/CI</strong> in the monitor's on-screen menu, if it has that option.</li>
+      <li>Close the manufacturer's app: two programs talking to the monitor at once can get in each other's way.</li>
+      <li>Connect the monitor directly to the graphics card. Some docks, KVM switches and adapters don't pass DDC/CI through.</li>
+    </ul>
+  </details>
+
+  <details>
+    <summary>Do I still need the manufacturer's software?</summary>
+    <p>No. HueHop talks to the monitor directly. You can uninstall the official app, or keep it for firmware updates and just turn off its own per-app switching.</p>
+  </details>
+
+  <details>
+    <summary>Is it safe with anti-cheat?</summary>
+    <p>HueHop only reads the name of the program in the foreground. It doesn't inject anything, doesn't read game files or memory, and doesn't use the network. It only writes the three picture-mode codes above to the monitor, never input, power or factory-reset commands.</p>
+  </details>
+
+  <details>
+    <summary>My profiles don't apply in HDR</summary>
+    <p>Many monitors keep a separate set of modes for HDR, so profiles captured in SDR may not apply there. Capture the HDR modes while HDR is on if you want profiles for them.</p>
+  </details>
+
+  <details>
+    <summary>What happens when I reinstall Windows?</summary>
+    <p>HueHop keeps an automatic copy of your profiles in <code>Documents\HueHop\HueHop backup.json</code>, updated on every change. You can also use <strong>More &gt; Export profiles...</strong> and later <strong>More &gt; Import profiles...</strong> to move everything to a new install or another PC.</p>
+  </details>
+
+  <details>
+    <summary>Can I use it in Italian?</summary>
+    <p>Yes. HueHop follows the Windows language by default and is available in English and Italian; change it from <strong>More &gt; Lingua / Language</strong>.</p>
+  </details>
+</div>
+</section>
+
+<footer>
+<div class="wrap">
+  HueHop © 2026 Matteo Grimoldi · Free software under the <a href="https://github.com/PlunderStorm/HueHop/blob/main/LICENSE">GNU GPL v3</a> · <a href="https://github.com/PlunderStorm/HueHop">Source on GitHub</a> · <a href="https://github.com/PlunderStorm/HueHop/issues">Report a problem</a>
+</div>
+</footer>
+
+<script>
+(function(){
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var scr=document.getElementById('scr'),osd=document.getElementById('osd'),win=document.getElementById('win'),toast=document.getElementById('toast');
+  var game=false;
+  setInterval(function(){
+    game=!game;
+    scr.className='screen '+(game?'game':'desk');
+    osd.textContent=game?'FPS':'sRGB';
+    win.textContent=game?'cs2.exe':'Desktop';
+    toast.textContent='HueHop · '+(game?'FPS':'sRGB');
+    toast.classList.add('show');
+    setTimeout(function(){toast.classList.remove('show')},1600);
+  },3200);
+})();
+</script>
+</body>
+</html>
